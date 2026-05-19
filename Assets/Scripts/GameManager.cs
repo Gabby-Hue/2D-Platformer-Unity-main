@@ -1,163 +1,122 @@
 using UnityEngine;
-using TMPro;
-using System.Collections;
 using UnityEngine.SceneManagement;
+using TMPro;
 
 public class GameManager : MonoBehaviour
 {
-    public static GameManager instance;
+    public static GameManager Instance { get; private set; }
+
+    [Header("Managers")]
+    [SerializeField] private CoinManager coinManager;
+    [SerializeField] private PlayerHealth playerHealth;
 
     [Header("UI")]
-    [SerializeField] private TMP_Text coinText;
-
-    [Header("Player")]
-    [SerializeField] private PlayerController playerController;
-
-    [Header("Level Complete")]
+    [SerializeField] private TMP_Text coinCounterText;
+    [SerializeField] private TMP_Text hpText;
+    [SerializeField] private TMP_Text finishMessageText;
     [SerializeField] private GameObject levelCompletePanel;
-    [SerializeField] private TMP_Text levelCompletePanelTitle;
-    [SerializeField] private TMP_Text levelCompleteCoins;
+    [SerializeField] private GameObject gameOverPanel;
 
-    [Header("Settings")]
-    [SerializeField] private int targetCoin = 3;
-
-    private int coinCount = 0;
-    private int gemCount = 0;
-    private int totalCoins = 0;
-
-    private bool isGameOver = false;
-
-    private Vector3 playerPosition;
+    public bool IsGameOver { get; private set; }
+    public bool IsLevelComplete { get; private set; }
 
     private void Awake()
     {
-        instance = this;
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
 
-        Application.targetFrameRate = 60;
+        Instance = this;
+        Time.timeScale = 1f;
     }
 
     private void Start()
     {
-        // Hide panel saat game mulai
-        levelCompletePanel.SetActive(false);
+        if (levelCompletePanel != null) levelCompletePanel.SetActive(false);
+        if (gameOverPanel != null) gameOverPanel.SetActive(false);
+        if (finishMessageText != null) finishMessageText.gameObject.SetActive(false);
 
-        UpdateGUI();
-
-        UIManager.instance.fadeFromBlack = true;
-
-        playerPosition = playerController.transform.position;
-
-        FindTotalPickups();
+        UpdateCoinUI(coinManager.CurrentCoins, coinManager.RequiredCoins);
+        UpdateHpUI(playerHealth.CurrentHealth);
     }
 
-    // =========================
-    // COIN
-    // =========================
-
-    public void IncrementCoinCount()
+    public void UpdateCoinUI(int currentCoins, int requiredCoins)
     {
-        coinCount++;
-
-        UpdateGUI();
-
-        // Trigger level complete
-        if (coinCount >= targetCoin)
+        if (coinCounterText != null)
         {
-            LevelComplete();
+            coinCounterText.text = $"Coins: {currentCoins}/{requiredCoins}";
         }
     }
 
-    public void IncrementGemCount()
+    public void UpdateHpUI(int currentHp)
     {
-        gemCount++;
-
-        UpdateGUI();
-    }
-
-    public bool CanExitLevel()
-    {
-        return coinCount >= targetCoin;
-    }
-
-    private void UpdateGUI()
-    {
-        coinText.text = coinCount.ToString();
-    }
-
-    // =========================
-    // FIND TOTAL COINS
-    // =========================
-
-    public void FindTotalPickups()
-    {
-        totalCoins = 0;
-
-        pickup[] pickups = GameObject.FindObjectsOfType<pickup>();
-
-        foreach (pickup pickupObject in pickups)
+        if (hpText != null)
         {
-            if (pickupObject.pt == pickup.pickupType.coin)
-            {
-                totalCoins++;
-            }
+            hpText.text = $"HP: {currentHp}";
         }
     }
 
-    // =========================
-    // LEVEL COMPLETE
-    // =========================
-
-    public void LevelComplete()
+    public void ShowFinishLockedMessage(string message)
     {
-        levelCompletePanel.SetActive(true);
+        if (finishMessageText == null || IsGameOver || IsLevelComplete)
+        {
+            return;
+        }
 
-        levelCompletePanelTitle.text = "LEVEL COMPLETE";
+        finishMessageText.text = message;
+        finishMessageText.gameObject.SetActive(true);
+        CancelInvoke(nameof(HideFinishLockedMessage));
+        Invoke(nameof(HideFinishLockedMessage), 1.5f);
+    }
 
-        levelCompleteCoins.text =
-            "COINS COLLECTED : "
-            + coinCount.ToString()
-            + " / "
-            + totalCoins.ToString();
+    private void HideFinishLockedMessage()
+    {
+        if (finishMessageText != null)
+        {
+            finishMessageText.gameObject.SetActive(false);
+        }
+    }
 
-        // Pause game
+    public void HandleLevelComplete()
+    {
+        if (IsGameOver || IsLevelComplete)
+        {
+            return;
+        }
+
+        IsLevelComplete = true;
+
+        if (levelCompletePanel != null)
+        {
+            levelCompletePanel.SetActive(true);
+        }
+
         Time.timeScale = 0f;
     }
 
-    // =========================
-    // DEATH SYSTEM
-    // =========================
-
-    public void Death()
+    public void HandleGameOver()
     {
-        if (!isGameOver)
+        if (IsGameOver || IsLevelComplete)
         {
-            UIManager.instance.DisableMobileControls();
-
-            UIManager.instance.fadeToBlack = true;
-
-            playerController.gameObject.SetActive(false);
-
-            StartCoroutine(DeathCoroutine());
-
-            isGameOver = true;
-
-            Debug.Log("Died");
+            return;
         }
+
+        IsGameOver = true;
+
+        if (gameOverPanel != null)
+        {
+            gameOverPanel.SetActive(true);
+        }
+
+        Time.timeScale = 0f;
     }
 
-    public IEnumerator DeathCoroutine()
+    public void RetryLevel()
     {
-        yield return new WaitForSeconds(1f);
-
-        playerController.transform.position = playerPosition;
-
-        yield return new WaitForSeconds(1f);
-
-        if (isGameOver)
-        {
-            Time.timeScale = 1f;
-
-            SceneManager.LoadScene(1);
-        }
+        Time.timeScale = 1f;
+        Scene currentScene = SceneManager.GetActiveScene();
+        SceneManager.LoadScene(currentScene.buildIndex);
     }
 }
